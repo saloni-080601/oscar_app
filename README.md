@@ -263,3 +263,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 **Built with ❤️ for accessibility and inclusive technology**
 
 *Making speech-to-text accessible to everyone, everywhere*
+# oscar_app

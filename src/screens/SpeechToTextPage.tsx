@@ -19,7 +19,7 @@ import { Language } from '../components/LanguageSelector';
 import SuperSimplifier from '../services/SuperSimplifier';
 import { colors } from '../styles/colors';
 import { typography, spacing, borderRadius, shadows } from '../styles/theme';
-import VaaniLogo from '../assets/VaaniLogo';
+import OscarLogo from '../assets/OscarLogo';
 
 const { width } = Dimensions.get('window');
 
@@ -39,6 +39,11 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
   const [status, setStatus] = useState('Ready to listen');
   const [simplifyEnabled, setSimplifyEnabled] = useState(true);
   const [showOriginal, setShowOriginal] = useState(false);
+  
+  // Use ref to track listening state for event handlers
+  const isListeningRef = useRef(false);
+  const committedTextRef = useRef('');
+  const latestPartialRef = useRef('');
   
   // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -75,6 +80,11 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
     }
   }, [isListening, pulseAnim, waveAnim]);
 
+  // Sync ref with state
+  useEffect(() => {
+    isListeningRef.current = isListening;
+  }, [isListening]);
+
   // Language code mapping
   const getLanguageCode = () => {
     const languageMap: { [key: string]: string } = {
@@ -104,61 +114,144 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
     }
 
     Voice.onSpeechStart = () => {
+      console.log('Speech started');
       setStatus('Listening... Speak now!');
     };
 
     Voice.onSpeechEnd = () => {
-      setIsListening(false);
-      setStatus('Recognition complete');
+      console.log('Speech ended, checking if should restart...');
+      // Only restart if we're still supposed to be listening
+      if (isListeningRef.current) {
+        setStatus('Processing... Continue speaking');
+        // Restart listening after a short delay
+        setTimeout(() => {
+          if (isListeningRef.current) {
+            const languageCode = getLanguageCode();
+            Voice.start(languageCode)
+              .then(() => console.log('Restarted listening'))
+              .catch((error) => console.log('Restart error:', error));
+          }
+        }, 100);
+      } else {
+        setStatus('Recording stopped');
+      }
     };
 
     Voice.onSpeechResults = (event: any) => {
       if (event.value && event.value.length > 0) {
-        const newText = event.value[0];
-        console.log('Speech Result:', newText);
-        
-        setRecognizedText(prevText => {
-          const fullText = prevText + (prevText ? ' ' : '') + newText;
-          console.log('Full Text:', fullText);
-          
-          // Process text immediately
-          if (simplifyEnabled) {
-            try {
-              const simplified = SuperSimplifier.simplify(fullText, {
-                maxWordsPerSentence: 10,
-                removeComplexWords: true,
-                addEmojis: false,
-                expandAbbreviations: true,
-                language: selectedLanguage?.name || 'English',
-              });
-              console.log('Simplified Text:', simplified);
-              setSimplifiedText(simplified);
-            } catch (error) {
-              console.error('SuperSimplifier Error:', error);
-              setSimplifiedText(fullText); // Fallback to original
-            }
-          } else {
+        const chunk = String(event.value[0]).trim();
+        console.log('Speech Result:', chunk);
+
+        // Append finalized chunk to committed text
+        committedTextRef.current = committedTextRef.current
+          ? `${committedTextRef.current} ${chunk}`
+          : chunk;
+        latestPartialRef.current = '';
+
+        const fullText = committedTextRef.current;
+        setRecognizedText(fullText);
+
+        if (simplifyEnabled) {
+          try {
+            const simplified = SuperSimplifier.simplify(fullText, {
+              maxWordsPerSentence: 10,
+              removeComplexWords: true,
+              addEmojis: false,
+              expandAbbreviations: true,
+              language: selectedLanguage?.name || 'English',
+            });
+            console.log('Simplified Text:', simplified);
+            setSimplifiedText(simplified);
+          } catch (error) {
+            console.error('SuperSimplifier Error:', error);
             setSimplifiedText(fullText);
           }
-          
-          return fullText;
-        });
-        setStatus('Speech recognized!');
+        } else {
+          setSimplifiedText(fullText);
+        }
+
+        setStatus('Speech recognized! Keep speaking...');
       }
     };
 
     Voice.onSpeechPartialResults = (event: any) => {
       if (event.value && event.value.length > 0) {
-        setStatus(`Hearing: "${event.value[0]}"`);
+        const partial = String(event.value[0]);
+        latestPartialRef.current = partial;
+        setStatus(`Hearing: "${partial}"`);
+
+        // Live display: committed text + latest partial
+        const liveText = committedTextRef.current
+          ? `${committedTextRef.current} ${partial}`
+          : partial;
+        setRecognizedText(liveText);
+
+        if (simplifyEnabled) {
+          try {
+            const simplified = SuperSimplifier.simplify(liveText, {
+              maxWordsPerSentence: 10,
+              removeComplexWords: true,
+              addEmojis: false,
+              expandAbbreviations: true,
+              language: selectedLanguage?.name || 'English',
+            });
+            setSimplifiedText(simplified);
+          } catch (error) {
+            console.error('SuperSimplifier Error (partial):', error);
+            setSimplifiedText(liveText);
+          }
+        } else {
+          setSimplifiedText(liveText);
+        }
       }
     };
 
     Voice.onSpeechError = (event: any) => {
-      setIsListening(false);
-      if (event.error?.message === 'No speech input' || event.error?.code === '7') {
-        setStatus('No speech detected');
+      console.log('Speech error:', event.error);
+      
+      // Handle different error types
+      const errorCode = event.error?.code;
+      const errorMessage = event.error?.message;
+      
+      // Error code 7 is "no match" - continue listening
+      // Error code 5 is "client error" - might need to restart
+      if (errorCode === '7' || errorMessage?.includes('No speech input')) {
+        if (isListeningRef.current) {
+          setStatus('Waiting for speech...');
+          setTimeout(() => {
+            if (isListeningRef.current) {
+              const languageCode = getLanguageCode();
+              Voice.start(languageCode).catch((err) => 
+                console.log('Restart after error failed:', err)
+              );
+            }
+          }, 100);
+        }
+      } else if (errorCode === '5' || errorMessage?.includes('Client')) {
+        if (isListeningRef.current) {
+          setStatus('Restarting...');
+          setTimeout(() => {
+            if (isListeningRef.current) {
+              const languageCode = getLanguageCode();
+              Voice.start(languageCode).catch((err) => 
+                console.log('Restart after client error failed:', err)
+              );
+            }
+          }, 200);
+        }
       } else {
-        setStatus('Error occurred');
+        // For other errors, show the error but keep trying if still listening
+        setStatus(`Error: ${errorMessage || 'Unknown error'}`);
+        if (isListeningRef.current) {
+          setTimeout(() => {
+            if (isListeningRef.current) {
+              const languageCode = getLanguageCode();
+              Voice.start(languageCode).catch((err) => 
+                console.log('Restart after other error failed:', err)
+              );
+            }
+          }, 500);
+        }
       }
     };
 
@@ -207,6 +300,7 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
         );
         return granted === PermissionsAndroid.RESULTS.GRANTED;
       } catch (err) {
+        console.error('Permission error:', err);
         return false;
       }
     }
@@ -226,11 +320,20 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
         return;
       }
 
+      // Clean up any existing session
+      await Voice.stop();
+      await Voice.cancel();
+      
       setStatus('Starting...');
       setIsListening(true);
+      
       const languageCode = getLanguageCode();
+      console.log('Starting with language:', languageCode);
+      
       await Voice.start(languageCode);
+      setStatus('Listening... Speak now!');
     } catch (error: any) {
+      console.error('Start listening error:', error);
       setIsListening(false);
       setStatus('Failed to start');
       Alert.alert('Error', `Failed to start: ${error.message || 'Unknown error'}`);
@@ -239,16 +342,24 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
 
   const stopListening = async () => {
     try {
+      console.log('Stopping listening...');
       setStatus('Stopping...');
-      await Voice.stop();
       setIsListening(false);
+      
+      await Voice.stop();
+      await Voice.cancel();
+      
+      setStatus('Recording stopped');
     } catch (error) {
+      console.error('Stop listening error:', error);
       setIsListening(false);
       setStatus('Ready to listen');
     }
   };
 
   const clearText = () => {
+    committedTextRef.current = '';
+    latestPartialRef.current = '';
     setRecognizedText('');
     setSimplifiedText('');
     setStatus('Ready to listen');
@@ -259,9 +370,9 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
   const getStatusColor = () => {
     if (isListening) return colors.semantic.listening;
     if (status.includes('complete') || status.includes('recognized')) return colors.semantic.ready;
-    if (status.includes('Starting') || status.includes('Hearing')) return colors.semantic.processing;
+    if (status.includes('Starting') || status.includes('Hearing') || status.includes('Processing')) return colors.semantic.processing;
     if (status.includes('Failed') || status.includes('Error')) return colors.error.main;
-    if (status.includes('No speech')) return colors.warning.main;
+    if (status.includes('No speech') || status.includes('Waiting')) return colors.warning.main;
     return colors.semantic.ready;
   };
 
@@ -292,8 +403,8 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
             <Text style={[styles.backIcon, { color: colors.primary.main }]}>←</Text>
           </TouchableOpacity>
           <View style={styles.headerTextContainer}>
-            <Text style={[styles.headerTitle, { color: theme.text }]}>
-              Vaani
+            <Text style={[styles.headerTitle, { color: theme.text }]}> 
+              Oscar
             </Text>
             <Text style={[styles.headerSubtitle, { color: theme.subtext }]}>
               {selectedLanguage ? selectedLanguage.name : 'English'}
@@ -315,7 +426,7 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
           <View style={[styles.languageCard, { backgroundColor: theme.surface }, shadows.md]}>
             <View style={styles.languageCardContent}>
               <View style={[styles.languageEmojiCircle, { backgroundColor: colors.primary.light }]}>
-                <VaaniLogo size={32} />
+                <OscarLogo size={32} />
               </View>
               <View style={styles.languageInfo}>
                 <Text style={[styles.languageCardName, { color: theme.text }]}>
@@ -374,7 +485,7 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
                 },
                 shadows.xl,
               ]}
-              onPress={isListening ? stopListening : startListening}
+              disabled
               activeOpacity={0.85}
             >
               <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
@@ -399,8 +510,35 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
             </Text>
           </View>
 
+          {/* Explicit Start / Stop controls */}
+          <View style={styles.recordControls}>
+            <TouchableOpacity
+              style={[
+                styles.controlBtn,
+                { backgroundColor: colors.success.main },
+                isListening && styles.controlBtnDisabled,
+              ]}
+              onPress={startListening}
+              disabled={isListening}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.controlBtnText, { color: colors.white }]}>Start</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.controlBtn,
+                { backgroundColor: colors.error.main },
+                !isListening && styles.controlBtnDisabled,
+              ]}
+              onPress={stopListening}
+              disabled={!isListening}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.controlBtnText, { color: colors.white }]}>Stop</Text>
+            </TouchableOpacity>
+          </View>
           <Text style={[styles.actionHint, { color: theme.subtext }]}>
-            {isListening ? 'Tap to stop recording' : 'Tap microphone to start'}
+            Press Start to begin recording. Keep speaking continuously. Press Stop when finished.
           </Text>
         </View>
 
@@ -504,7 +642,7 @@ const SpeechToTextPage: React.FC<SpeechToTextPageProps> = ({
                   Ready to Listen
                 </Text>
                 <Text style={[styles.emptySubtitle, { color: theme.subtext }]}>
-                  Tap the microphone and start speaking{'\n'}
+                  Tap Start and begin speaking{'\n'}
                   Your speech will appear here with{'\n'}
                   simplified captions for easy reading
                 </Text>
@@ -736,6 +874,28 @@ const styles = StyleSheet.create({
   },
   actionHint: {
     fontSize: typography.fontSize.sm,
+    textAlign: 'center',
+    marginTop: spacing.xs,
+  },
+  recordControls: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  controlBtn: {
+    minWidth: 120,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: borderRadius.full,
+    alignItems: 'center',
+  },
+  controlBtnText: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.bold as any,
+    letterSpacing: 0.5,
+  },
+  controlBtnDisabled: {
+    opacity: 0.5,
   },
   controlsCard: {
     borderRadius: borderRadius.xl,

@@ -1,12 +1,12 @@
 import React from 'react';
 import { Image, StyleSheet, ImageStyle } from 'react-native';
 
-interface VaaniLogoProps {
+interface OscarLogoProps {
   size?: number;
   style?: ImageStyle;
 }
 
-const VaaniLogo: React.FC<VaaniLogoProps> = ({ 
+const OscarLogo: React.FC<OscarLogoProps> = ({ 
   size = 60,
   style
 }) => {
@@ -32,4 +32,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default VaaniLogo;
+export default OscarLogo;

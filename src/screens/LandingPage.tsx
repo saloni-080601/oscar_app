@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,9 +6,10 @@ import {
   TouchableOpacity,
   Animated,
   useColorScheme,
+  Text,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Typewriter from '../components/Typewriter';
+import HeroHeader from '../components/HeroHeader';
 
 const { width } = Dimensions.get('window');
 
@@ -22,85 +23,68 @@ const LandingPage: React.FC<LandingPageProps> = ({ onNext, onSettings }) => {
   const [buttonOpacity] = useState(new Animated.Value(0));
   const isDarkMode = useColorScheme() === 'dark';
 
-  const handleTypewriterComplete = () => {
+  useEffect(() => {
     setShowButton(true);
     Animated.timing(buttonOpacity, {
       toValue: 1,
       duration: 800,
       useNativeDriver: true,
     }).start();
-  };
+  }, []);
 
   const backgroundStyle = {
-    backgroundColor: isDarkMode ? '#000000' : '#ffffff',
+    backgroundColor: isDarkMode ? '#0A0F1A' : '#ffffff',
   };
 
   const textColor = isDarkMode ? '#ffffff' : '#000000';
-  const accentColor = '#007AFF';
+  const accentColor = '#00D9FF';
 
   return (
     <SafeAreaView style={[styles.container, backgroundStyle]}>
       <View style={styles.content}>
-        {/* Settings Button */}
-        {onSettings && (
+        {/* Brand top-left */}
+        <View style={styles.brandBadge}>
+          <View style={styles.brandRow}>
+            <Text style={[styles.brandMic, { color: accentColor }]}>🎤</Text>
+            <Text style={[styles.brandText, { color: textColor }]}>OSCAR</Text>
+          </View>
+        </View>
+
+        {/* Hero header */}
+        <View style={styles.heroContainer}>
+          <HeroHeader
+            title="Bring your ideas to light."
+            subtitle="Let AI write."
+            accent={accentColor}
+          />
+        </View>
+
+        {/* Mic CTA bottom center */}
+        <Animated.View style={[styles.micContainer, { opacity: showButton ? buttonOpacity : 0 }]}> 
           <TouchableOpacity
-            style={styles.settingsButton}
-            onPress={onSettings}
-            activeOpacity={0.7}
+            style={[styles.micButton, { backgroundColor: accentColor }]}
+            onPress={onNext}
+            activeOpacity={0.85}
           >
-            <Typewriter
-              text="⚙️ Settings"
-              speed={50}
-              style={[styles.settingsText, { color: accentColor }]}
-            />
+            <Text style={[styles.micIcon, { color: '#00212a' }]}>🎤</Text>
           </TouchableOpacity>
-        )}
+        </Animated.View>
 
-        {/* Main Title Area */}
-        <View style={styles.titleContainer}>
-          <Typewriter
-            text="Vaani"
-            speed={150}
-            style={[styles.mainTitle, { color: textColor }]}
-            onComplete={handleTypewriterComplete}
-          />
-        </View>
-
-        {/* Subtitle */}
-        <View style={styles.subtitleContainer}>
-          <Typewriter
-            text="Transform your voice into text effortlessly"
-            speed={80}
-            style={[styles.subtitle, { color: textColor }]}
-          />
-        </View>
-
-        {/* Next Button */}
-        {showButton && (
-          <Animated.View 
-            style={[
-              styles.buttonContainer,
-              { opacity: buttonOpacity }
-            ]}
+        {/* Utility icons bottom-right */}
+        <View style={styles.utilities}>
+          <TouchableOpacity style={[styles.utilityBtn, { borderColor: accentColor }]} activeOpacity={0.8}>
+            <Text style={[styles.utilityIcon, { color: accentColor }]}>📄</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.utilityBtn, { borderColor: accentColor }]}
+            onPress={onSettings}
+            activeOpacity={0.8}
           >
-            <TouchableOpacity
-              style={[styles.nextButton, { backgroundColor: accentColor }]}
-              onPress={onNext}
-              activeOpacity={0.8}
-            >
-              <Typewriter
-                text="Get Started"
-                speed={100}
-                style={styles.buttonText}
-              />
-            </TouchableOpacity>
-          </Animated.View>
-        )}
-
-        {/* Decorative Elements */}
-        <View style={styles.decorativeContainer}>
-          <View style={[styles.circle1, styles.circle1Opacity, { backgroundColor: accentColor }]} />
-          <View style={[styles.circle2, styles.circle2Opacity, { backgroundColor: accentColor }]} />
+            <Text style={[styles.utilityIcon, { color: accentColor }]}>⚙️</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.utilityBtn, { borderColor: accentColor }]} activeOpacity={0.8}>
+            <Text style={[styles.utilityIcon, { color: accentColor }]}>↪️</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </SafeAreaView>
@@ -117,90 +101,71 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
   },
-  settingsButton: {
+  brandBadge: {
     position: 'absolute',
-    top: 20,
-    right: 20,
-    padding: 10,
-    zIndex: 10,
+    top: 12,
+    left: 16,
   },
-  settingsText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  titleContainer: {
-    marginBottom: 30,
+  brandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
   },
-  mainTitle: {
-    fontSize: 36,
-    fontWeight: 'bold',
-    textAlign: 'center',
+  brandMic: {
+    fontSize: 14,
+    marginRight: 6,
+  },
+  brandText: {
+    fontSize: 12,
+    fontWeight: '700',
     letterSpacing: 2,
+    opacity: 0.8,
   },
-  subtitleContainer: {
-    marginBottom: 60,
+  heroContainer: {
+    marginTop: 60,
     alignItems: 'center',
   },
-  subtitle: {
+  micContainer: {
+    position: 'absolute',
+    bottom: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+  },
+  micButton: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#00e6ff',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+  },
+  micIcon: {
+    fontSize: 28,
+    fontWeight: '700',
+  },
+  utilities: {
+    position: 'absolute',
+    bottom: 28,
+    right: 20,
+    flexDirection: 'column',
+  },
+  utilityBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    marginTop: 10,
+  },
+  utilityIcon: {
     fontSize: 18,
-    textAlign: 'center',
-    lineHeight: 26,
-    opacity: 0.7,
-  },
-  buttonContainer: {
-    width: '80%',
-    alignItems: 'center',
-  },
-  nextButton: {
-    paddingVertical: 18,
-    paddingHorizontal: 40,
-    borderRadius: 30,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 4.65,
-    minWidth: 200,
-    alignItems: 'center',
-  },
-  buttonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  decorativeContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: -1,
-  },
-  circle1: {
-    position: 'absolute',
-    width: width * 0.8,
-    height: width * 0.8,
-    borderRadius: (width * 0.8) / 2,
-    top: -width * 0.4,
-    right: -width * 0.4,
-  },
-  circle2: {
-    position: 'absolute',
-    width: width * 0.6,
-    height: width * 0.6,
-    borderRadius: (width * 0.6) / 2,
-    bottom: -width * 0.3,
-    left: -width * 0.3,
-  },
-  circle1Opacity: {
-    opacity: 0.1,
-  },
-  circle2Opacity: {
-    opacity: 0.05,
+    fontWeight: '700',
   },
 });
 
